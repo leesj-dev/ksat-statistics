@@ -114,7 +114,7 @@ def subject_table(ws, top, col, name, est, rank, decimals):
     for i, (text, value, fmt) in enumerate((("평균", c.point[0], "0.00##"), ("표준편차", c.point[1], "0.00##"), ("응시 인원", total, COUNT))):
         put(ws, top, col + 2 + 2 * i, text, HEAD)
         put(ws, top, col + 3 + 2 * i, value, fmt=fmt)
-    small(ws, top + 1, col, f"{rank + 1}순위 확률 {c.prob:.0%} | 평균 {m0:.2f}~{m1:.2f} | 표준편차 {s0:.2f}~{s1:.2f}")
+    small(ws, top + 1, col, f"{rank + 1}순위 확률 {core.percent(c.prob)} | 평균 {m0:.2f}~{m1:.2f} | 표준편차 {s0:.2f}~{s1:.2f}")
     for i, text in enumerate(("원점수", "표준점수", "등급", "백분위", "인원수", "비율", "누적 인원", "누적 비율")):
         put(ws, top + 2, col + i, text, HEAD)
 
@@ -147,7 +147,7 @@ def subject_table(ws, top, col, name, est, rank, decimals):
             for i in range(1, 8):
                 ws.cell(row, col + i).fill = CUT
     for raw, options in est.alternatives().items():
-        other = [f"{t}({p:.0%})" for t, p in options.items() if t is not None and t != c.mapping.get(raw) and p >= .05]
+        other = [f"{t}({core.percent(p)})" for t, p in options.items() if t is not None and t != c.mapping.get(raw)]
         if other:
             small(ws, at(raw), col + 8, "? " + " ".join(other), RED)
     return [cuts[g][0] if g in cuts else None for g in range(1, 10)]

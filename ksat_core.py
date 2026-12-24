@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 import openpyxl
 
 GRADE_LIMITS = (0.04, 0.11, 0.23, 0.40, 0.60, 0.77, 0.89, 0.96)
@@ -75,21 +76,39 @@ class Scale:
     noise: dict = field(default_factory=dict)  # 원점수별 인원 잡음(log 표준편차)
 
 
-# 인원이 매끄러운 곡선에서 벗어나는 정도. 환동 님 표 33개 과목(2023학년도 6·9월)으로 적합했다.
-# 46점이 유난히 적고(-0.9) 45점이 많으며, 저득점은 한 번호로 찍는 점수 때문에 들쭉날쭉하다.
-_BIAS = {3: -.34, 4: -.17, 5: .30, 6: -.10, 7: .36, 8: .24, 9: .14, 10: .48, 11: .10, 12: .22,
-         13: .10, 14: .05, 15: .07, 16: -.06, 39: .12, 40: .07, 41: -.10, 42: .26, 43: -.11,
-         45: .41, 46: -.93, 47: .10, 48: -.25}
+# 원점수별 인원의 로그가 매끄러운 곡선에서 벗어나는 정도(0~50점). data/의 도수분포만으로 EM 적합했고
+# 다른 기관의 등급컷은 쓰지 않았다. 동점화가 없어 정답을 아는 10개 과목은 검증용으로 빼 두었다.
+# 46점이 유난히 적고, 저득점은 한 번호로 찍는 점수 때문에 들쭉날쭉하다.
+_BIAS = {
+    "사탐": (
+        .00, .00, -.94, -1.08, -.78, .00, -.20, .41, .45, .38, .70, .46, .63, .47, .33, .31, .18,
+        .15, .07, .03, .02, -.03, -.01, -.05, -.04, -.03, -.05, -.01, -.05, .00, -.02, -.01, .03, -.02,
+        .08, .01, .02, .14, -.02, .15, .09, -.04, .27, -.27, .02, .28, -1.24, .19, -.29, .00, .03,
+    ),
+    "과탐I": (
+        .00, .00, -.93, -1.18, -.70, -.12, -.26, .41, .36, .50, .70, .41, .56, .46, .35, .32, .19,
+        .18, .08, .07, .02, -.04, .00, -.08, -.03, -.07, -.06, -.01, -.08, .03, -.04, -.01, .10, -.04,
+        .14, .06, .06, .24, -.06, .22, .11, -.12, .31, -.41, -.06, .16, -1.78, .08, -.68, .00, -.18,
+    ),
+    "과탐II": (
+        .00, .00, -1.02, -1.15, -.76, -.13, -.24, .37, .50, .50, .82, .57, .58, .57, .39, .38, .19,
+        .19, .10, .05, .02, -.03, -.01, -.06, -.04, -.05, -.07, -.03, -.05, -.04, -.01, -.05, .06, -.03,
+        .08, .05, .06, .24, -.04, .23, .12, -.09, .36, -.29, .07, .31, -1.34, .29, -.41, .00, .19,
+    ),
+}
+_NOISE = (
+    .38, .22, .23, .24, .27, .30, .33, .35, .36, .36, .36, .34, .31, .28, .25, .21, .16,
+    .13, .10, .08, .07, .06, .06, .06, .06, .06, .07, .07, .08, .08, .09, .10, .11, .12,
+    .13, .15, .16, .18, .20, .23, .26, .29, .34, .38, .43, .47, .51, .54, .54, .56, .58,
+)
+_ROUGHNESS = 2e-4     # 매끄러운 곡선이 휘는 정도 (50점 눈금)
 
 
 def _noise(r, top):
-    """중간 점수는 매끄럽고(0.09) 양 끝으로 갈수록 못 믿는다."""
-    x = r / top
-    knots = ((0, .7), (.1, .32), (.2, .40), (.3, .15), (.4, .08), (.6, .10), (.7, .15), (.8, .25), (.9, .48), (1, .7))
-    for (x0, y0), (x1, y1) in zip(knots, knots[1:]):
-        if x <= x1:
-            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
-    return knots[-1][1]
+    """만점이 50점이 아닌 시험은 50점 눈금으로 옮겨 읽는다."""
+    x = 50 * r / top
+    i = min(int(x), 49)
+    return _NOISE[i] + (_NOISE[i + 1] - _NOISE[i]) * (x - i)
 
 
 def _scale(raws, scale, center, bias=None):
@@ -97,16 +116,19 @@ def _scale(raws, scale, center, bias=None):
 
 
 # 2015 개정(2022~2027학년도) 탐구: 20문항 2·3점, 50점 만점 -> 1점과 49점은 나올 수 없다.
-TAMGU = _scale([0, *range(2, 49), 50], 10, 50, _BIAS)
+_RAWS = [0, *range(2, 49), 50]
+_BY_GROUP = {g: _scale(_RAWS, 10, 50, dict(enumerate(b))) for g, b in _BIAS.items()}
+TAMGU = _BY_GROUP["사탐"]
 # 전원 정답 처리로 나올 수 있는 원점수가 달라진 과목. {(파일 이름 앞 네 자리, 과목): 체제}
 SPECIAL = {
     # 20번(2점)을 모두 맞은 것으로 처리(2021-12-15 재채점). 최저 2점이고 3점과 49점은 나올 수 없다.
-    ("2211", "생명과학II"): _scale([2, *range(4, 49), 50], 10, 50, _BIAS),
+    ("2211", "생명과학II"): _scale([2, *range(4, 49), 50], 10, 50, dict(enumerate(_BIAS["과탐II"]))),
 }
 
 
 def tamgu_scale(path, name):
-    return SPECIAL.get((Path(path).name[:4], name), TAMGU)
+    group = "과탐II" if name.endswith("II") else "과탐I" if name.endswith("I") else "사탐"
+    return SPECIAL.get((Path(path).name[:4], name), _BY_GROUP[group])
 
 
 # 2028학년도~ (선택과목 폐지). 실제 자료가 아직 없어 원점수별 편향 보정 없이 쓴다.
@@ -210,24 +232,86 @@ def moments_agree(poly, mapping, counts, sc):
 # ---------------------------------------------------------------- 후보 순위
 
 
-def log_score(mapping, counts, sc):
-    """표준점수별 인원을 겹친 원점수 수로 나눈 값이 이웃과 매끄럽게 이어질수록 높다."""
-    gs = _groups(mapping)
-    x = [sum(rs) / len(rs) for _, rs in gs]
-    f = [math.log((counts.get(t, 0) + 1) / sum(math.exp(sc.bias.get(r, 0)) for r in rs)) for t, rs in gs]
-    total = 0
-    for i in range(2, len(gs) - 1):
-        near = [j for j in (i - 2, i - 1, i + 1, i + 2) if 0 < j < len(gs)]
-        w = [1 / abs(x[j] - x[i]) for j in near]
-        sw = sum(w)
-        mx = sum(k * x[j] for k, j in zip(w, near)) / sw
-        mf = sum(k * f[j] for k, j in zip(w, near)) / sw
-        sxx = sum(k * (x[j] - mx) ** 2 for k, j in zip(w, near))
-        slope = sum(k * (x[j] - mx) * (f[j] - mf) for k, j in zip(w, near)) / sxx
-        z = f[i] - (mf + slope * (x[i] - mx))
-        var = max(sc.noise[r] for r in gs[i][1]) ** 2 + 0.007 + 1 / (counts.get(gs[i][0], 0) + 1)
-        total -= math.log(1 + z * z / var / 3)
-    return total
+def _prior(sc):
+    """원점수별 log(인원)의 사전분포 (평균, 공분산): 매끄러운 곡선 + 편향 + 원점수별 잡음."""
+    r = np.array(sc.raws, float)
+    x = 50 * r / r[-1]
+    lo, hi = np.minimum.outer(x, x), np.maximum.outer(x, x)
+    cov = 25 + .04 * np.outer(x - 25, x - 25) + _ROUGHNESS * lo ** 2 * (3 * hi - lo) / 6
+    cov += np.diag([sc.noise[v] ** 2 for v in sc.raws])
+    cov[0, 0] += 1                                    # 최저점(백지·한 번호 찍기)은 이웃과 이어지지 않는다
+    return np.array([sc.bias.get(v, 0) for v in sc.raws]), cov
+
+
+# 표준정규분포를 고르게 대표하는 점과, 삼각형을 64등분한 작은 삼각형들의 무게중심
+_NORMAL = np.array([(math.sqrt(-2 * math.log(1 - (i + .5) / 32)) * f(math.pi * (2 * j + i % 2) / 32))
+                    for i in range(32) for j in range(32) for f in (math.cos, math.sin)]).reshape(-1, 2)
+_TRIANGLE = np.array([(1 - (i + j + c) / 8, (i + c / 2) / 8, (j + c / 2) / 8)
+                      for c in (2 / 3, 4 / 3) for i in range(8) for j in range(8) if i + j + c < 8])
+
+
+def _inside(poly, mean, cov, sc):
+    """(평균, 표준편차) ~ N(mean, cov)가 이 대응의 영역에 들어갈 확률."""
+    p = np.array([((sc.center - b) / a, sc.scale / a) for a, b in poly])
+    q = mean + _NORMAL @ np.linalg.cholesky(cov).T
+    ok = np.ones(len(q), bool)
+    e = np.roll(p, -1, 0) - p
+    turn = np.sign(sum(np.cross(np.append(u - p[0], 0), np.append(v - p[0], 0))[2] for u, v in zip(p[1:], p[2:])))
+    for u, d in zip(p, e):
+        ok &= turn * (d[0] * (q[:, 1] - u[1]) - d[1] * (q[:, 0] - u[0])) >= 0
+    if ok.mean() > .08:
+        return ok.mean()
+    # 영역이 좁으면 표본이 거의 안 들어가므로 영역 위에서 밀도를 직접 적분한다.
+    inv, total = np.linalg.inv(cov), 0
+    for u, v in zip(p[1:], p[2:]):
+        area = abs((u[0] - p[0][0]) * (v[1] - p[0][1]) - (u[1] - p[0][1]) * (v[0] - p[0][0])) / 2
+        z = _TRIANGLE @ np.array([p[0], u, v]) - mean
+        total += area * np.exp(-np.einsum("ij,jk,ik->i", z, inv, z) / 2).mean()
+    return min(1, total / (2 * math.pi * math.sqrt(np.linalg.det(cov))))
+
+
+def log_score(poly, mapping, counts, sc, prior=None):
+    """이 대응이 참일 때 도수분포가 이렇게 나올 로그 확률.
+
+    (1) 표준점수별 인원이 매끄러운 원점수 분포에서 나올 확률과, (2) 겹친 인원을 원점수별로 나눠
+    계산한 평균·표준편차가 바로 이 대응을 만드는 영역에 들 확률의 곱이다. 평가원은 평균·표준편차를
+    반올림하지 않고 쓰므로(동점화가 없는 과목에서 확인) (2)가 강한 조건이 된다.
+    """
+    base, cov = prior or _prior(sc)
+    n = sum(counts.values())
+    raws = np.array(sorted(mapping), float)
+    at = {r: i for i, r in enumerate(sorted(mapping))}
+    keep = [i for i, r in enumerate(sc.raws) if r in mapping]
+    base, cov = base[keep], cov[np.ix_(keep, keep)]
+    groups = [([at[r] for r in rs], counts.get(t, 0)) for t, rs in _groups(mapping)]
+    seen = [(j, c) for j, c in groups if c > 0]
+    y, noise = np.log([c for _, c in seen]), np.diag([1 / c for _, c in seen])
+    z = np.zeros(len(raws))                           # 원점수별 log(인원)
+    for j, c in groups:
+        z[j] = math.log(max(c, .5) / len(j))
+    for _ in range(3):                                # log(합)을 현재 추정값에서 선형화하며 반복
+        A, shift = np.zeros((len(seen), len(raws))), np.zeros(len(seen))
+        for i, (j, _) in enumerate(seen):
+            w = np.exp(z[j] - z[j].max())
+            w /= w.sum()
+            A[i, j], shift[i] = w, -(w * np.log(np.maximum(w, 1e-300))).sum()
+        L = np.linalg.cholesky(A @ cov @ A.T + noise)
+        u, H = np.linalg.solve(L, y - shift - A @ base), np.linalg.solve(L, A @ cov)
+        z = base + H.T @ u
+    score = -(u @ u) / 2 - np.log(np.diag(L)).sum() - len(seen) * math.log(2 * math.pi) / 2
+    score -= sum(min(30, np.exp(z[j]).sum()) for j, c in groups if not c)   # 아무도 받지 않은 표준점수
+    m1 = m2 = 0
+    J = np.zeros((2, len(raws)))                      # 배분이 바뀔 때 (E[r], E[r^2])의 변화
+    for j, c in seen:
+        w, v = np.exp(z[j] - z[j].max()), np.stack([raws[j], raws[j] ** 2])
+        w /= w.sum()
+        e = v @ w
+        m1, m2 = m1 + c / n * e[0], m2 + c / n * e[1]
+        J[:, j] += c / n * w * (v - e[:, None])
+    sd = math.sqrt(m2 - m1 * m1)
+    J = np.array([[1, 0], [-m1 / sd, .5 / sd]]) @ J
+    spread = J @ (cov - H.T @ H) @ J.T + np.eye(2) * 7e-4 ** 2
+    return score + math.log(_inside(poly, np.array([m1, sd]), spread, sc) + 1e-30)
 
 
 @dataclass
@@ -268,6 +352,11 @@ class Candidate:
                 if self.reproduces(*p):
                     return p
         return m, s
+
+
+def percent(p):
+    """확률 표기. 작은 가능성이 0%, 아주 높은 확률이 100%로 보이지 않게 한다."""
+    return "<1%" if p < .01 else ">99%" if .99 < p < .9995 else f"{p:.0%}"
 
 
 def grade_table(dist):
@@ -331,7 +420,7 @@ class Estimate:
         return out
 
 
-def estimate(dist, sc=TAMGU, keep=0.99, bottoms=None):
+def estimate(dist, sc=TAMGU, keep=0.999, bottoms=None):
     """bottoms: 최저 원점수 후보. 기본은 0점이며, 응시자가 적거나(0점자가 없을 수 있음)
     0점으로 풀리지 않으면(전원 정답 문항 등) 조금 높은 점수도 함께 본다."""
     counts, n = dict(dist), sum(c for _, c in dist)
@@ -351,7 +440,8 @@ def estimate(dist, sc=TAMGU, keep=0.99, bottoms=None):
     else:
         raise ValueError("도수분포를 만족하는 평균·표준편차가 없습니다.")
     found = [c for c in found if moments_agree(c[0], c[1], counts, sc)] or found
-    logs = [log_score(m, counts, sc) + math.log(_area(p)) - 2 * low_penalty(m, sc) for p, m, _ in found]
+    prior = _prior(sc)
+    logs = [log_score(p, m, counts, sc, prior) - 2 * low_penalty(m, sc) for p, m, _ in found]
     top = max(logs)
     weights = [math.exp(x - top) for x in logs]
     z = sum(weights)

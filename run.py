@@ -19,7 +19,7 @@ def cut_text(first, probs):
     show = lambda c: "-" if c is None else str(c)
     if len(probs) == 1:
         return show(first)
-    return show(first) + "(" + ", ".join(f"{show(c)} {p:.0%}" for c, p in probs.items() if p >= .01) + ")"
+    return show(first) + "(" + ", ".join(f"{show(c)} {core.percent(p)}" for c, p in probs.items()) + ")"
 
 
 def report(name, est, rank):
@@ -27,14 +27,14 @@ def report(name, est, rank):
     (m0, m1), (s0, s1) = c.mean_range, c.sd_range
     n = sum(x for _, x in est.dist)
     print(f"\n[{name}] 응시 {n:,}명, 도수분포와 맞는 대응 {est.cells}개 중 후보 {len(est.candidates)}개")
-    print(f"  선택한 {rank + 1}순위 (확률 {c.prob:.0%}): 평균 {m0:.3f}~{m1:.3f}, 표준편차 {s0:.3f}~{s1:.3f} -> 대표값 {c.point}")
+    print(f"  선택한 {rank + 1}순위 (확률 {core.percent(c.prob)}): 평균 {m0:.3f}~{m1:.3f}, 표준편차 {s0:.3f}~{s1:.3f} -> 대표값 {c.point}")
     merged = [f"{t}({'·'.join(map(str, reversed(rs)))})" for t, rs in reversed(core._groups(c.mapping)) if len(rs) > 1]
     print("  표점 증발:", " ".join(merged) or "없음")
     print("  1~8등급 원점수 컷:", " / ".join(cut_text(*est.cuts()[g]) for g in range(1, 9)))
     for r, p in est.alternatives().items():
         likely = {t: q for t, q in p.items() if q >= .05}
         if len(likely) > 1:
-            print(f"    원점수 {r}: " + ", ".join(f"표점 {t} {q:.0%}" for t, q in likely.items()))
+            print(f"    원점수 {r}: " + ", ".join(f"표점 {t} {core.percent(q)}" for t, q in likely.items()))
 
 
 def kormath(args, dist):

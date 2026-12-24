@@ -68,7 +68,7 @@ End Sub
 ' ---------------------------------------------------------------- helpers
 Private Function HalfUp(ByVal x As Double, Optional ByVal digits As Long = 0) As Double
     ' VBA's Round is banker's rounding, which breaks scores ending in exactly .5
-    HalfUp = Int(x * 10 ^ digits + 0.5 + 0.000000001) / 10 ^ digits
+    HalfUp = Int(x * 10 ^ digits + 0.5 + 1E-09) / 10 ^ digits
 End Function
 
 Private Function GradeOf(ByVal above As Double, ByVal total As Double) As Long
@@ -88,7 +88,7 @@ Private Sub Frame(ByVal target As Range)
         .Borders.LineStyle = xlContinuous
         .HorizontalAlignment = xlCenter
         .VerticalAlignment = xlCenter
-        .Font.Name = Worksheets("Input").Range("AE4").Font.Name
+        .Font.name = Worksheets("Input").Range("AE4").Font.name
         .Font.Size = Worksheets("Input").Range("AE4").Font.Size
     End With
 End Sub
@@ -293,7 +293,7 @@ Private Sub DrawTamgu(ByVal src As Worksheet, ByVal m As Long, ByVal n As Long)
     ' notes written by run.py are shown only while the mean and SD are still the ones it chose
     If info.Range("A1").Value = "KSAT_EST_V2" Then
         If Not IsEmpty(info.Cells(1 + idx, 2).Value) Then
-            known = Abs(info.Cells(1 + idx, 2).Value - mean) < 0.0000001 And Abs(info.Cells(1 + idx, 3).Value - sd) < 0.0000001
+            known = Abs(info.Cells(1 + idx, 2).Value - mean) < 1E-07 And Abs(info.Cells(1 + idx, 3).Value - sd) < 1E-07
         End If
     End If
     With Me.Cells(top - 2, left)
@@ -341,12 +341,12 @@ Private Sub DrawKorMath(ByRef cuts() As Variant)
     ' sheet name: guk-su deung-geup-keot
     title = ChrW(&HAD6D) & ChrW(&HC218) & " " & ChrW(&HB4F1) & ChrW(&HAE09) & ChrW(&HCEF7)
     For i = 1 To Worksheets.Count
-        If Worksheets(i).Name = title Then Set ws = Worksheets(i)
+        If Worksheets(i).name = title Then Set ws = Worksheets(i)
     Next i
     If ws Is Nothing Then
         If IsEmpty(info.Range("A21").Value) Then Exit Sub
         Set ws = Worksheets.Add(After:=Worksheets(Worksheets.Count))
-        ws.Name = title
+        ws.name = title
         Me.Activate
     End If
     ws.Cells.Clear

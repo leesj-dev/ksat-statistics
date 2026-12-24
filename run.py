@@ -75,6 +75,18 @@ def write(path, dist, picks, ests, formulas, notes, decimals):
     import xlwings as xw
 
     book = xw.Book(str(path))
+    app = book.app
+    before = app.calculation
+    app.calculation, app.screen_updating = "manual", False   # 셀을 쓸 때마다 재계산하면 매우 느리다
+    try:
+        fill(book, dist, picks, ests, formulas, notes, decimals)
+    finally:
+        app.calculation, app.screen_updating = before, True
+    book.save()
+    print(f"\n{path.name}의 Input 시트에 입력했습니다. Output 시트를 누르면 VBA가 표를 그립니다.")
+
+
+def fill(book, dist, picks, ests, formulas, notes, decimals):
     ws, info = book.sheets["Input"], book.sheets["Intermediate"]
     ws.range("B39").value = decimals
 
@@ -87,24 +99,27 @@ def write(path, dist, picks, ests, formulas, notes, decimals):
         column(n, [x for _, x in d], 147)
     blocks = {}
     for m in range(1, 4):
+        titles = ws.range((55 * m - 54, 31)).resize(1, 67).value
         for n in range(1, 8):
-            title = ws.range((55 * m - 54, 11 * n + 20)).value
+            title = titles[11 * (n - 1)]
             if title:
                 blocks[core.normalize(title)] = 55 * m - 51, 11 * n + 23
+    names = ws.range("B10").resize(len(SUBJECTS), 1).value
+    points = []
     table = [[MARK] + [None] * 62]
     for i, name in enumerate(SUBJECTS):
-        if core.normalize(ws.range((10 + i, 2)).value) != name:
+        if core.normalize(names[i]) != name:
             raise ValueError(f"Input!B{10 + i}의 과목이 {name}이 아닙니다.")
         d = dist.get(name, [])
         row, col = blocks[name]
         column((row, col), [t for t, _ in d], 49)
         column((row, col + 3), [c for _, c in d], 49)
         if name not in ests:
-            ws.range((10 + i, 3)).resize(1, 2).value = [None, None]
+            points.append([None, None])
             table.append([name] + [None] * 62)
             continue
         est, c = ests[name], ests[name].candidates[picks.get(name, 0)]
-        ws.range((10 + i, 3)).resize(1, 2).value = list(c.point)
+        points.append(list(c.point))
         (m0, m1), (s0, s1) = c.mean_range, c.sd_range
         text = f"{picks.get(name, 0) + 1}순위 확률 {c.prob:.0%} | 평균 {m0:.2f}~{m1:.2f} | 표준편차 {s0:.2f}~{s1:.2f}"
         alt = est.alternatives()
@@ -115,13 +130,12 @@ def write(path, dist, picks, ests, formulas, notes, decimals):
         cuts = est.cuts()
         # 1 과목, 2~3 (평균, 표준편차), 4 설명, 5~12 컷 범위(문자열), 13~63 원점수 0~50의 다른 가능성
         table.append([name, *c.point, text, *[span(cuts[g][1]) or None for g in range(1, 9)], *notes_by_raw])
+    ws.range("C10").value = points
     info.clear()
     info.range("A1").value = table
     if formulas:
         info.range("A21").value = [[f.elective, float(f.a), float(f.b), float(f.c), *km.FULL[f.area], notes.get(f.elective)] for f in formulas]
     book.sheets["Input"].activate()
-    book.save()
-    print(f"\n{path.name}의 Input 시트에 입력했습니다. Output 시트를 누르면 VBA가 표를 그립니다.")
 
 
 def main():

@@ -1,6 +1,3 @@
 openpyxl
 numpy
 scipy
-xlwings
-olefile
-oletools

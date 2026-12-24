@@ -20,11 +20,11 @@ from run import SUBJECTS
 
 def work(job):
     exam, name, dist = job
-    return (exam, name), core.estimate(dist)
+    return (exam, name), core.estimate(dist, core.tamgu_scale(exam, name))
 
 
 def reference(row, dist):
-    raws = [r for r in reversed(core.TAMGU.raws)]
+    raws = [r for r in reversed(core.tamgu_scale(row["시험"], row["과목"]).raws)]
     if not row["증발"]:
         m, s = float(row["평균"]), float(row["표준편차"])
         return {r: math.floor(10 * (r - m) / s + 50.5 + 1e-9) for r in raws}

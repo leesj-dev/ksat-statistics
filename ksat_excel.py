@@ -99,16 +99,16 @@ def standard_table(ws, col, name, dist, decimals):
     return [cuts.get(g) for g in range(1, 10)]
 
 
-def full_mapping(candidate, sc):
+def full_mapping(candidate):
     """아무도 받지 않아 대응에 빠진 맨 아래 점수까지 채운 {원점수: 표준점수}."""
-    mean, sd = candidate.point
+    (mean, sd), sc = candidate.point, candidate.sc
     return {r: candidate.mapping.get(r, math.floor(sc.scale * (r - mean) / sd + sc.center + .5 + 1e-9)) for r in sc.raws}
 
 
 def subject_table(ws, top, col, name, est, rank, decimals):
     """탐구 원점수-표준점수 표. 1~9등급 원점수 컷을 돌려준다."""
     c, counts, total = est.candidates[rank], dict(est.dist), sum(n for _, n in est.dist)
-    mapping = full_mapping(c, core.TAMGU)
+    mapping = full_mapping(c)
     (m0, m1), (s0, s1) = c.mean_range, c.sd_range
     title(ws, top, col, 2, label(name), TITLE)
     for i, (text, value, fmt) in enumerate((("평균", c.point[0], "0.00##"), ("표준편차", c.point[1], "0.00##"), ("응시 인원", total, COUNT))):

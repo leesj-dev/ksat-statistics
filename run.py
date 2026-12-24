@@ -95,7 +95,7 @@ def main():
         if name not in dist:
             print(f"\n[{name}] 파일에 없음")
             continue
-        ests[name] = core.estimate(dist[name])
+        ests[name] = core.estimate(dist[name], core.tamgu_scale(args.xlsx, name))
         if not 0 <= picks.get(name, 0) < len(ests[name].candidates):
             p.error(f"{name}의 후보는 {len(ests[name].candidates)}순위까지 있습니다.")
         report(name, ests[name], picks.get(name, 0))

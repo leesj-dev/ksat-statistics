@@ -8,6 +8,7 @@
 import math
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import openpyxl
 
@@ -97,6 +98,17 @@ def _scale(raws, scale, center, bias=None):
 
 # 2015 개정(2022~2027학년도) 탐구: 20문항 2·3점, 50점 만점 -> 1점과 49점은 나올 수 없다.
 TAMGU = _scale([0, *range(2, 49), 50], 10, 50, _BIAS)
+# 전원 정답 처리로 나올 수 있는 원점수가 달라진 과목. {(파일 이름 앞 네 자리, 과목): 체제}
+SPECIAL = {
+    # 20번(2점)을 모두 맞은 것으로 처리(2021-12-15 재채점). 최저 2점이고 3점과 49점은 나올 수 없다.
+    ("2211", "생명과학II"): _scale([2, *range(4, 49), 50], 10, 50, _BIAS),
+}
+
+
+def tamgu_scale(path, name):
+    return SPECIAL.get((Path(path).name[:4], name), TAMGU)
+
+
 # 2028학년도~ (선택과목 폐지). 실제 자료가 아직 없어 원점수별 편향 보정 없이 쓴다.
 TAMGU_2028 = _scale([0, *[x / 2 for x in range(3, 98)], 50], 10, 50)   # 1.5·2·2.5점
 KORMATH_2028 = _scale([0, *range(2, 99), 100], 20, 100)

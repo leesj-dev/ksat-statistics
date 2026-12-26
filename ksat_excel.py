@@ -31,12 +31,11 @@ def label(name):
 
 
 def span(cuts):
-    """컷 후보를 '43~44'처럼. 1% 미만은 뺀다. 하나뿐이면 빈칸."""
-    keep = [c for c, p in cuts.items() if p >= .01]
-    nums = sorted(c for c in keep if c is not None)
-    if len(keep) < 2:
+    """남은 컷 후보를 확률이 작아도 모두 '43~44'처럼. 하나뿐이면 빈칸."""
+    nums = sorted(c for c in cuts if c is not None)
+    if len(cuts) < 2:
         return ""
-    return (f"{nums[0]}~{nums[-1]}" if len(nums) > 1 else str(nums[0])) + ("/-" if None in keep else "")
+    return (f"{nums[0]}~{nums[-1]}" if len(nums) > 1 else str(nums[0])) + ("/-" if None in cuts else "")
 
 
 def put(ws, row, col, value, paint=None, fmt=None, bold=False):
